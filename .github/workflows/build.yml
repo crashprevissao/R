@@ -1,0 +1,81 @@
+name: Compilar MarauderApp APK Completo
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    container: beevelop/cordova:latest
+
+    steps:
+      - name: 🛠️ Preparar Projeto
+        run: |
+          cordova create MarauderApp com.exemplo.marauderapp MarauderApp
+          cd MarauderApp
+          cordova platform add android@13.0.0
+          cordova plugin add cordova-plugin-serial
+          
+          # Patch de compatibilidade
+          sed -i 's/PendingIntent.getBroadcast(context, 0, intent, 0)/PendingIntent.getBroadcast(context, 0, intent, PendingIntent.FLAG_IMMUTABLE)/g' plugins/cordova-plugin-serial/src/android/Serial.java
+
+      - name: 📝 Criar Interface Completa
+        run: |
+          cat << 'EOF' > MarauderApp/www/index.html
+          <!DOCTYPE html>
+          <html>
+          <head>
+              <meta charset="UTF-8">
+              <style>
+                  body { font-family: sans-serif; padding: 10px; background: #111; color: #fff; }
+                  button { width: 100%; padding: 12px; margin-bottom: 5px; background: #222; color: #fff; border: 1px solid #444; border-radius: 5px; font-weight: bold; }
+                  .btn-connect { background: #004400; border-color: #0f0; margin-bottom: 20px; }
+                  .menu-screen { display: none; }
+                  #main-menu { display: block; }
+              </style>
+          </head>
+          <body>
+              <h1>MARAUDER INTERFACE</h1>
+              <button class="btn-connect" onclick="conectar()">⚡ CONECTAR USB ⚡</button>
+              <div id="main-menu" class="menu-screen">
+                  <button onclick="showScreen('menu-bluetooth')">🔹 1. Bluetooth</button>
+                  <button onclick="showScreen('menu-ataques')">💥 2. Comandos de Ataque</button>
+                  <button onclick="showScreen('menu-selecao')">📋 3. Seleção</button>
+                  <button onclick="showScreen('menu-sniffing')">👁️ 4. Sniffing</button>
+                  <button onclick="showScreen('menu-monitor')">📡 5. Monitoramento</button>
+                  <button onclick="showScreen('menu-gps')">📍 6. GPS</button>
+                  <button onclick="showScreen('menu-sistema')">⚙️ 7. Sistema</button>
+              </div>
+              <div id="menu-bluetooth" class="menu-screen">
+                  <button onclick="enviar('sniffbt')">Sniff BT</button>
+                  <button onclick="enviar('jambt')">Jam BT</button>
+                  <button onclick="showScreen('main-menu')">Voltar</button>
+              </div>
+              <div id="menu-ataques" class="menu-screen">
+                  <button onclick="enviar('attack -t beacon')">Beacon</button>
+                  <button onclick="enviar('attack -t deauth')">Deauth</button>
+                  <button onclick="enviar('attack -t rickroll')">Rickroll</button>
+                  <button onclick="enviar('stopattack')">🛑 PARAR</button>
+                  <button onclick="showScreen('main-menu')">Voltar</button>
+              </div>
+              <script src="cordova.js"></script>
+              <script>
+                  function showScreen(id) { document.querySelectorAll('.menu-screen').forEach(s => s.style.display = 'none'); document.getElementById(id).style.display = 'block'; }
+                  function conectar() { if(window.serial) window.serial.requestPermission(() => window.serial.open({baudRate: 115200}, () => alert("OK"), (e) => alert(e)), (e) => alert(e)); }
+                  function enviar(cmd) { if(window.serial) window.serial.write(cmd + "\n", () => {}, (e) => alert(e)); }
+              </script>
+          </body>
+          </html>
+          EOF
+
+      - name: 🚀 Build Final
+        run: |
+          cd MarauderApp
+          cordova build android -- --no-daemon
+
+      - name: 📥 Salvar APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: MarauderApp-Full
+          path: MarauderApp/platforms/android/app/build/outputs/apk/debug/app-debug.apk
+          
